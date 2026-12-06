@@ -191,7 +191,7 @@ impl Default for Sounds {
         Self::with(
             Net::http(),
             dirs.map(|d| d.data_dir().join("sounds")),
-            Self::saved_sources(&vault::System),
+            Self::saved_sources(&*vault::standard()),
         )
     }
 }
@@ -239,7 +239,7 @@ impl Sounds {
             playing: None,
             message: None,
             arrived: Vec::new(),
-            vault: Box::new(vault::System),
+            vault: vault::standard(),
             sizes: Default::default(),
             cleanable: None,
             again: false,

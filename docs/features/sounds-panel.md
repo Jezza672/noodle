@@ -35,6 +35,9 @@ in place; "Manage sources in Settings…" is on the same menu.)
   such a source. The secret goes in the system keychain on macOS and Windows
   (`keyring`, `sounds/vault.rs`) and in the preferences file elsewhere, which
   the page says; sources and secrets are never exported or saved in a project.
+  Under test the panel keeps secrets in memory (`vault::standard()` gives
+  `vault::Memory`), and `vault::System` panics if a test reaches it, so
+  `cargo test` never touches the real keychain or raises its prompt on macOS.
 - **Folders** (`sounds/folder.rs`): scanned recursively (no links, no hidden
   files), each audio file hashed by its decoded audio, named by its file, tagged
   by its folders, licence `Unknown` (new `Licence::Unknown`, refused in a
