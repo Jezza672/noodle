@@ -2896,8 +2896,14 @@ impl Session {
             }
             at(now + HEALTH_INTERVAL);
             // The buffer relaxes once nothing has been going on for a while.
-            if let Some(since) = self.idle_since {
-                at(since + RELAX_AFTER);
+            // Only while that moment is still ahead: once it has passed,
+            // `maintain` has relaxed the buffer, and a deadline in the past
+            // would ask for a redraw every frame for as long as the window
+            // stays idle.
+            if let Some(due) = self.idle_since.map(|since| since + RELAX_AFTER)
+                && due > now
+            {
+                at(due);
             }
         }
         if self.learning.is_some() {
@@ -7309,6 +7315,35 @@ mod tests {
         session.set_transport_running(true);
         let playing = session.next_deadline(now).unwrap();
         assert!(playing - now <= Duration::from_millis(20), "the playhead");
+    }
+
+    #[test]
+    fn a_session_idle_past_the_relax_time_does_not_redraw_every_frame() {
+        // Once the buffer has relaxed, the relax deadline is in the past; it
+        // must not be handed back, or the window redraws at the frame rate
+        // forever (it once did: ~20% of a core on an idle window).
+        let mut session = Session::new(Nodes::all());
+        session.set_audio_config(virtual_config());
+        session.start_engine();
+        assert!(session.engine_running(), "{:?}", session.message());
+        session.maintain();
+        assert!(session.idle_since.is_some(), "idle clock is running");
+
+        let now = Instant::now();
+        session.idle_since = Some(now - RELAX_AFTER - Duration::from_secs(1));
+        session.maintain();
+        assert!(session.idle_since.is_some(), "still idle");
+        let next = session.next_deadline(now).expect("health is checked");
+        assert!(
+            next - now >= Duration::from_millis(900),
+            "an idle session's next redraw is about a second away, not {:?}",
+            next.saturating_duration_since(now)
+        );
+
+        // Before the relax time, its moment is still the deadline.
+        session.idle_since = Some(now - RELAX_AFTER + Duration::from_millis(200));
+        let next = session.next_deadline(now).unwrap();
+        assert!(next - now <= Duration::from_millis(200), "the relax moment");
     }
 
     #[test]

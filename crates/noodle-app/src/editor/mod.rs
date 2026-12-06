@@ -697,8 +697,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut EditorState, session: &Session) -> Ve
         } else {
             body::METER_FRAME
         };
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f32(wait));
+        repaint_within(ui.ctx(), wait);
     }
     let mut new_node_id = || session.new_node_id();
     let mut new_frame_id = || session.new_frame_id();
@@ -760,6 +759,17 @@ struct Frame_<'a> {
     /// Indices into `scene.frames`, bottom first. Smaller frames are on top,
     /// so a frame inside another can still be grabbed.
     frame_order: Vec<usize>,
+}
+
+/// Asks for the next frame `wait` seconds from now, and no sooner.
+///
+/// egui takes its predicted frame time (1/60 s unless told otherwise) off
+/// every `request_repaint_after` delay, so asking for 1/30 s schedules the
+/// next frame about 17 ms after the call and the meters drew at ~50 fps.
+/// Adding the frame time back holds [`body::METER_FRAME`].
+fn repaint_within(ctx: &egui::Context, wait: f32) {
+    let frame = ctx.input(|i| i.predicted_dt).max(0.0);
+    ctx.request_repaint_after(std::time::Duration::from_secs_f32(wait + frame));
 }
 
 fn show_project(ui: &mut egui::Ui, state: &mut EditorState, mut inputs: Inputs<'_>) -> Vec<Edit> {
