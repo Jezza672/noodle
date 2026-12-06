@@ -3744,3 +3744,33 @@ fn any_node_can_be_renamed_and_the_name_goes_back_to_the_default_when_cleared() 
         ""
     );
 }
+
+#[test]
+fn live_meters_ask_egui_for_a_whole_meter_frame() {
+    // egui takes its predicted frame time off a repaint delay. The delay it
+    // hands the backend must still be a whole meter frame, or the 30 fps cap
+    // becomes ~50 fps (it once did).
+    use std::sync::{Arc, Mutex};
+    let ctx = egui::Context::default();
+    let asked = Arc::new(Mutex::new(None));
+    let seen = asked.clone();
+    ctx.set_request_repaint_callback(move |info| {
+        *seen.lock().unwrap() = Some(info.delay);
+    });
+    // A new context asks for a few frames of its own while it settles.
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+    }
+    *asked.lock().unwrap() = None;
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        super::repaint_within(ui.ctx(), super::body::METER_FRAME);
+    });
+    out.textures_delta.clear();
+    let delay = asked.lock().unwrap().expect("a repaint was asked for");
+    let frame = std::time::Duration::from_secs_f32(super::body::METER_FRAME);
+    assert!(
+        delay + std::time::Duration::from_micros(500) >= frame,
+        "the backend is asked to wait {delay:?}, less than a meter frame ({frame:?})"
+    );
+}

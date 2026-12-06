@@ -22,8 +22,11 @@ rewind only touch the transport:
   cheap. A graph that makes sound on its own, like a drone, sounds as soon as
   the engine is on; that's the price of ADR 0001. The node editor repaints
   (at most 30 times a second) only while something it shows is moving or
-  falling: `Telemetry::activity` goes up when a meter, scope, parameter or
-  position writer reports a change, and `Bodies::update` says `Moving`,
+  falling. egui takes its predicted frame time off every
+  `request_repaint_after` delay, so `editor::repaint_within` adds it back;
+  without that the 30 fps cap ran at about 50. The editor's liveness:
+  `Telemetry::activity` goes up when a meter, scope, parameter or position
+  writer reports a change, and `Bodies::update` says `Moving`,
   `Decaying` (peaks, holds and spectra still falling) or `Still`. A silent
   graph with the transport stopped only looks again every 250 ms, to
   catch sound that starts without input, such as live MIDI. The playhead keeps its own
@@ -34,8 +37,10 @@ rewind only touch the transport:
   finishes and when the audio file watcher sees a file change. For what has to
   be looked at, `Session::next_deadline` says when: the next frame while the
   transport plays, a recording is open or a plan waits for room in the queue; one
-  second for the stream's health and for MIDI hot-plug; the freeze debounce;
-  half a second for sandboxed plugin hosts. `App::show` asks for one repaint at
+  second for the stream's health and for MIDI hot-plug; the moment the buffer
+  relaxes after ten idle seconds, until it has passed (a deadline already
+  past would ask for a frame every frame); the freeze debounce; half a second
+  for sandboxed plugin hosts. `App::show` asks for one repaint at
   the earliest, so an idle project with the transport stopped runs about one
   frame a second, plus the editor's own liveness repaints above.
 - **The fallback.** `Session::start_engine` tries the saved output, then the
